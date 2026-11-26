@@ -26,6 +26,8 @@ use App\Services\AccountTransactionService;
 
 use App\Services\CustomerLedgerService;
 
+use App\Services\Payments\CustomerPaymentService;
+
 use App\Support\AppResponse;
 
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -374,7 +376,7 @@ class CustomerPaymentController extends Controller implements HasMiddleware
 
             ],
 
-            'payment_modes' => $this->paymentModes(),
+            'payment_modes' => CustomerPaymentService::paymentModes(),
 
         ]);
     }
@@ -434,7 +436,7 @@ class CustomerPaymentController extends Controller implements HasMiddleware
 
         if ($request->filled('customer')) {
 
-            $customer = $this->customerQuery($companyId, $storeId)
+            $customer = app(CustomerPaymentService::class)->customerQuery($companyId, $storeId)
 
                 ->find((int) $request->input('customer'));
 
@@ -460,7 +462,7 @@ class CustomerPaymentController extends Controller implements HasMiddleware
 
             'accounts' => $accounts,
 
-            'payment_modes' => $this->paymentModes(),
+            'payment_modes' => CustomerPaymentService::paymentModes(),
 
             'selected_customer' => $selectedCustomer,
 
@@ -486,7 +488,9 @@ class CustomerPaymentController extends Controller implements HasMiddleware
 
         CustomerLedgerService $customerLedgerService,
 
-        AccountTransactionService $accountTransactionService
+        AccountTransactionService $accountTransactionService,
+
+        CustomerPaymentService $customerPaymentService
 
     ): RedirectResponse {
 
@@ -494,61 +498,17 @@ class CustomerPaymentController extends Controller implements HasMiddleware
 
 
 
-        $validated = $request->validate([
+        $validated = $request->validate(
 
-            'customer_id' => ['required', 'integer'],
+            CustomerPaymentService::rules()
 
-            'account_id' => ['required', 'integer'],
-
-            'payment_date' => ['required', 'date'],
-
-            'amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
-
-            'payment_mode' => [
-
-                'required',
-
-                'string',
-
-                Rule::in($this->paymentModes()),
-
-            ],
-
-            'reference_no' => ['nullable', 'string', 'max:150'],
-
-            'remarks' => ['nullable', 'string', 'max:2000'],
-
-            'allocations' => ['nullable', 'array'],
-
-            'allocations.\*.sale_id' => [
-
-                'required',
-
-                'integer',
-
-                'distinct',
-
-            ],
-
-            'allocations.\*.amount' => [
-
-                'required',
-
-                'numeric',
-
-                'gt:0',
-
-                'decimal:0,2',
-
-            ],
-
-        ]);
+        );
 
 
 
         try {
 
-            $payment = DB::transaction(function () use (
+            $payment = $customerPaymentService->create(
 
                 $validated,
 
@@ -556,230 +516,9 @@ class CustomerPaymentController extends Controller implements HasMiddleware
 
                 $storeId,
 
-                $customerLedgerService,
+                (int) auth()->id()
 
-                $accountTransactionService
-
-            ): CustomerPayment {
-
-                $customer = $this->customerQuery($companyId, $storeId)
-
-                    ->lockForUpdate()
-
-                    ->findOrFail((int) $validated['customer_id']);
-
-
-
-                $account = Account::query()
-
-                    ->where('company_id', $companyId)
-
-                    ->where('store_id', $storeId)
-
-                    ->where('status', true)
-
-                    ->lockForUpdate()
-
-                    ->findOrFail((int) $validated['account_id']);
-
-
-
-                if (!$this->accountSupportsPaymentMode($account, $validated['payment_mode'])) {
-
-                    throw ValidationException::withMessages([
-
-                        'payment_mode' =>
-
-                        'The payment mode does not match the selected cash/bank account.',
-
-                    ]);
-                }
-
-
-
-                $allocations = collect($validated['allocations'] ?? [])
-
-                    ->map(fn(array $allocation): array => [
-
-                        'sale_id' => (int) $allocation['sale_id'],
-
-                        'amount' => round((float) $allocation['amount'], 2),
-
-                    ])
-
-                    ->filter(fn(array $allocation): bool => $allocation['amount'] > 0)
-
-                    ->values();
-
-
-
-                $allocatedTotal = round((float) $allocations->sum('amount'), 2);
-
-                $paymentAmount = round((float) $validated['amount'], 2);
-
-
-
-                if ($allocatedTotal > $paymentAmount + 0.009) {
-
-                    throw ValidationException::withMessages([
-
-                        'allocations' =>
-
-                        'The allocated invoice amount cannot exceed the receipt amount.',
-
-                    ]);
-                }
-
-
-
-                $payment = CustomerPayment::create([
-
-                    'company_id' => $companyId,
-
-                    'store_id' => $storeId,
-
-                    'customer_id' => $customer->id,
-
-                    'sale_id' => null,
-
-                    'account_id' => $account->id,
-
-                    'receipt_no' => 'TMP-' . Str::uuid(),
-
-                    'payment_date' => $validated['payment_date'],
-
-                    'amount' => $paymentAmount,
-
-                    'payment_mode' => $validated['payment_mode'],
-
-                    'reference_no' => $this->nullableString($validated['reference_no'] ?? null),
-
-                    'status' => CustomerPayment::STATUS_COMPLETED,
-
-                    'remarks' => $this->nullableString($validated['remarks'] ?? null),
-
-                    'created_by' => auth()->id(),
-
-                ]);
-
-
-
-                $payment->update([
-
-                    'receipt_no' => 'RCPT' . str_pad(
-
-                        (string) $payment->id,
-
-                        6,
-
-                        '0',
-
-                        STR_PAD_LEFT
-
-                    ),
-
-                ]);
-
-
-
-                foreach ($allocations as $allocation) {
-
-                    $sale = Sales::query()
-
-                        ->where('company_id', $companyId)
-
-                        ->where('store_id', $storeId)
-
-                        ->where('customer_id', $customer->id)
-
-                        ->where('status', '!=', 'Cancelled')
-
-                        ->lockForUpdate()
-
-                        ->findOrFail($allocation['sale_id']);
-
-
-
-                    $outstanding = round((float) $sale->balance_amount, 2);
-
-
-
-                    if ($allocation['amount'] > $outstanding + 0.009) {
-
-                        throw ValidationException::withMessages([
-
-                            'allocations' => sprintf(
-
-                                'Allocation for invoice %s cannot exceed its outstanding amount of %.2f.',
-
-                                $sale->invoice_no,
-
-                                $outstanding
-
-                            ),
-
-                        ]);
-                    }
-
-
-
-                    CustomerPaymentAllocation::create([
-
-                        'company_id' => $companyId,
-
-                        'store_id' => $storeId,
-
-                        'customer_payment_id' => $payment->id,
-
-                        'sale_id' => $sale->id,
-
-                        'allocated_amount' => $allocation['amount'],
-
-                    ]);
-
-
-
-                    $newPaid = round((float) $sale->paid_amount + $allocation['amount'], 2);
-
-                    $newBalance = max(0, round((float) $sale->balance_amount - $allocation['amount'], 2));
-
-
-
-                    $sale->update([
-
-                        'paid_amount' => $newPaid,
-
-                        'balance_amount' => $newBalance,
-
-                        'payment_status' => $this->salePaymentStatus($newPaid, $newBalance),
-
-                    ]);
-                }
-
-
-
-                $accountTransactionService->postCustomerReceipt(
-
-                    $payment,
-
-                    auth()->id()
-
-                );
-
-
-
-                $customerLedgerService->postCustomerPayment(
-
-                    $payment,
-
-                    auth()->id()
-
-                );
-
-
-
-                return $payment;
-            }, 3);
+            );
         } catch (ValidationException $exception) {
 
             throw $exception;
@@ -1126,7 +865,7 @@ class CustomerPaymentController extends Controller implements HasMiddleware
 
                         'balance_amount' => $newBalance,
 
-                        'payment_status' => $this->salePaymentStatus($newPaid, $newBalance),
+                        'payment_status' => app(CustomerPaymentService::class)->salePaymentStatus($newPaid, $newBalance),
 
                     ]);
                 }
@@ -1209,7 +948,7 @@ class CustomerPaymentController extends Controller implements HasMiddleware
 
 
 
-        $customers = $this->customerQuery($companyId, $storeId)
+        $customers = app(CustomerPaymentService::class)->customerQuery($companyId, $storeId)
 
             ->when($search !== '', function (Builder $query) use ($search): void {
 
@@ -1483,39 +1222,6 @@ class CustomerPaymentController extends Controller implements HasMiddleware
         ]);
     }
 
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-
-    */
-
-
-
-    private function customerQuery(
-
-        int $companyId,
-
-        int $storeId
-
-    ): Builder {
-
-        return Customer::query()
-
-            ->where('company_id', $companyId)
-
-            ->where('status', true)
-
-            ->whereHas('stores', function (Builder $query) use ($storeId): void {
-
-                $query->where('stores.id', $storeId);
-            });
-    }
-
-
-
     private function customerData(
 
         Customer $customer,
@@ -1729,104 +1435,6 @@ class CustomerPaymentController extends Controller implements HasMiddleware
 
         );
     }
-
-
-
-    private function salePaymentStatus(
-
-        float $paidAmount,
-
-        float $balanceAmount
-
-    ): string {
-
-        if ($balanceAmount <= 0.009) {
-
-            return 'Paid';
-        }
-
-
-
-        return $paidAmount > 0.009
-
-            ? 'Partially Paid'
-
-            : 'Unpaid';
-    }
-
-
-
-    private function accountSupportsPaymentMode(
-
-        Account $account,
-
-        string $paymentMode
-
-    ): bool {
-
-        $accountMode = $this->normalizePaymentMode((string) $account->payment_mode);
-
-
-
-        return $accountMode === ''
-
-            || $accountMode === $this->normalizePaymentMode($paymentMode);
-    }
-
-
-
-    private function normalizePaymentMode(string $paymentMode): string
-
-    {
-
-        $mode = str_replace(
-
-            ['-', ' '],
-
-            '\_',
-
-            strtolower(trim($paymentMode))
-
-        );
-
-
-
-        return match ($mode) {
-
-            'upi', 'phonepe', 'g_pay' => 'gpay',
-
-            'bank', 'banktransfer', 'cheque' => 'bank_transfer',
-
-            default => $mode,
-        };
-    }
-
-
-
-    private function paymentModes(): array
-
-    {
-
-        return [
-
-            'Cash',
-
-            'GPay',
-
-            'PhonePe',
-
-            'UPI',
-
-            'Card',
-
-            'Bank Transfer',
-
-            'Cheque',
-
-        ];
-    }
-
-
 
     private function balanceLabel(float $balance): string
 

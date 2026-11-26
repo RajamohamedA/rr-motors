@@ -90,8 +90,7 @@ class StockServiceRegressionTest extends TestCase
     private function priceLine(string $type, float $gst = 18, float $quantity = 1, float $discount = 0): array
     {
         [$company, $store, $product] = $this->fixture();
-        $method = new \ReflectionMethod(\App\Http\Controllers\SalesController::class, 'buildSaleLines');
-        return $method->invoke(app(\App\Http\Controllers\SalesController::class), [
+        return app(\App\Services\Sales\SaleService::class)->buildSaleLines([
             'product_id' => [$product->id], 'qty' => [$quantity], 'sale_price' => [200],
             'billing_type' => $type, 'price_includes_gst' => true, 'gst' => [$gst],
             'discount_type' => ['percentage'], 'discount_value' => [$discount],

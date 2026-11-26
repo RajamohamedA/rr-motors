@@ -6,6 +6,7 @@ use App\Models\Godown;
 use App\Models\Product;
 use App\Models\StockAdjustment;
 use App\Models\StockLedger;
+use App\Services\Inventory\StockAdjustmentService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,10 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class StockAdjustmentController extends Controller implements HasMiddleware
 {
+    public function __construct(
+        private readonly StockAdjustmentService $adjustments
+    ) {}
+
     public static function middleware(): array
     {
         return [
@@ -157,7 +162,7 @@ class StockAdjustmentController extends Controller implements HasMiddleware
         }
 
         return Inertia::render('StockAdjustments/Create', [
-            'adjustment_no' => $this->generateAdjustmentNo($storeId),
+            'adjustment_no' => $this->adjustments->generateAdjustmentNo($storeId),
             'today' => now()->toDateString(),
             'godowns' => $this->godowns($companyId, $storeId),
             'selected_product' => $selectedProduct
@@ -177,40 +182,14 @@ class StockAdjustmentController extends Controller implements HasMiddleware
         [$companyId, $storeId] = $this->context($request);
         $validated = $this->validateAdjustment($request);
 
-        $this->ensureUniqueItemLocations($validated['items']);
+        $this->adjustments->ensureUniqueItemLocations($validated['items']);
 
-        $adjustment = DB::transaction(function () use (
+        $adjustment = $this->adjustments->create(
             $validated,
             $companyId,
-            $storeId
-        ) {
-            $adjustment = StockAdjustment::query()->create([
-                'company_id' => $companyId,
-                'store_id' => $storeId,
-                'adjustment_date' => $validated['adjustment_date'],
-                'adjustment_no' => $this->generateAdjustmentNo($storeId),
-                'type' => $validated['type'],
-                'remarks' => $this->nullableText(
-                    $validated['remarks'] ?? null
-                ),
-                'status' => 'Completed',
-                'created_by' => auth()->id(),
-            ]);
-
-            foreach ($validated['items'] as $index => $item) {
-                $this->applyItem(
-                    $adjustment,
-                    $item,
-                    $index,
-                    $companyId,
-                    $storeId,
-                    $validated['type'],
-                    'STOCK_ADJUSTMENT'
-                );
-            }
-
-            return $adjustment;
-        }, 3);
+            $storeId,
+            auth()->id()
+        );
 
         return redirect()
             ->route('stock-adjustments.show', $adjustment)
@@ -290,7 +269,7 @@ class StockAdjustmentController extends Controller implements HasMiddleware
         $this->ensureContext($stockAdjustment, $companyId, $storeId);
 
         $validated = $this->validateAdjustment($request);
-        $this->ensureUniqueItemLocations($validated['items']);
+        $this->adjustments->ensureUniqueItemLocations($validated['items']);
 
         DB::transaction(function () use (
             $stockAdjustment,
@@ -311,7 +290,7 @@ class StockAdjustmentController extends Controller implements HasMiddleware
             }
 
             foreach ($adjustment->items as $index => $oldItem) {
-                $this->reverseItem(
+                $this->adjustments->reverseItem(
                     $adjustment,
                     $oldItem,
                     $index,
@@ -326,13 +305,13 @@ class StockAdjustmentController extends Controller implements HasMiddleware
             $adjustment->update([
                 'adjustment_date' => $validated['adjustment_date'],
                 'type' => $validated['type'],
-                'remarks' => $this->nullableText(
+                'remarks' => $this->adjustments->nullableText(
                     $validated['remarks'] ?? null
                 ),
             ]);
 
             foreach ($validated['items'] as $index => $item) {
-                $this->applyItem(
+                $this->adjustments->applyItem(
                     $adjustment,
                     $item,
                     $index,
@@ -385,7 +364,7 @@ class StockAdjustmentController extends Controller implements HasMiddleware
             }
 
             foreach ($adjustment->items as $index => $item) {
-                $this->reverseItem(
+                $this->adjustments->reverseItem(
                     $adjustment,
                     $item,
                     $index,
@@ -399,7 +378,7 @@ class StockAdjustmentController extends Controller implements HasMiddleware
                 'status' => 'Cancelled',
                 'cancelled_at' => now(),
                 'cancelled_by' => auth()->id(),
-                'cancel_reason' => $this->nullableText(
+                'cancel_reason' => $this->adjustments->nullableText(
                     $validated['cancel_reason'] ?? null
                 ) ?? 'Cancelled by user from Stock Adjustment screen.',
             ]);
@@ -437,7 +416,7 @@ class StockAdjustmentController extends Controller implements HasMiddleware
             ? (int) $validated['godown_id']
             : null;
 
-        $this->ensureGodown($godownId, $companyId, $storeId);
+        $this->adjustments->ensureGodown($godownId, $companyId, $storeId);
 
         if (mb_strlen($term) < 2) {
             return response()->json(['products' => []]);
@@ -473,7 +452,7 @@ class StockAdjustmentController extends Controller implements HasMiddleware
                 $godownId
             ) {
                 $payload = $this->productPayload($product);
-                $payload['stock'] = $this->currentStock(
+                $payload['stock'] = $this->adjustments->currentStock(
                     $companyId,
                     $storeId,
                     $godownId,
@@ -511,11 +490,11 @@ class StockAdjustmentController extends Controller implements HasMiddleware
             ? (int) $validated['godown_id']
             : null;
 
-        $this->ensureGodown($godownId, $companyId, $storeId);
+        $this->adjustments->ensureGodown($godownId, $companyId, $storeId);
 
         return response()->json([
             'success' => true,
-            'stock' => $this->currentStock(
+            'stock' => $this->adjustments->currentStock(
                 $companyId,
                 $storeId,
                 $godownId,
@@ -549,10 +528,10 @@ class StockAdjustmentController extends Controller implements HasMiddleware
             ? (int) $request->input('godown_id')
             : null;
 
-        $this->ensureGodown($godownId, $companyId, $storeId);
+        $this->adjustments->ensureGodown($godownId, $companyId, $storeId);
 
         return response()->json([
-            'stock' => $this->currentStock(
+            'stock' => $this->adjustments->currentStock(
                 $companyId,
                 $storeId,
                 $godownId,
@@ -610,303 +589,14 @@ class StockAdjustmentController extends Controller implements HasMiddleware
 
     /*
     |--------------------------------------------------------------------------
-    | Validation
+    | Context / Lookup Helpers
     |--------------------------------------------------------------------------
     */
 
     private function validateAdjustment(Request $request): array
     {
-        return $request->validate([
-            'adjustment_date' => ['required', 'date'],
-            'type' => ['required', Rule::in(['increase', 'decrease'])],
-            'remarks' => ['nullable', 'string', 'max:1000'],
-            'items' => ['required', 'array', 'min:1', 'max:100'],
-            'items.*.product_id' => [
-                'required',
-                'integer',
-                'exists:products,id',
-            ],
-            'items.*.godown_id' => [
-                'nullable',
-                'integer',
-                'exists:godowns,id',
-            ],
-            'items.*.qty' => ['required', 'numeric', 'min:0.01'],
-            'items.*.unit_cost' => ['required', 'numeric', 'min:0'],
-        ]);
+        return $request->validate(StockAdjustmentService::rules());
     }
-
-    private function ensureUniqueItemLocations(array $items): void
-    {
-        $seen = [];
-
-        foreach ($items as $index => $item) {
-            $key = (int) $item['product_id']
-                . ':'
-                . ($item['godown_id'] ?? 'shop');
-
-            if (isset($seen[$key])) {
-                throw ValidationException::withMessages([
-                    "items.{$index}.product_id" =>
-                    'The same product and stock location is listed more than once.',
-                ]);
-            }
-
-            $seen[$key] = true;
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Apply / Reverse Stock
-    |--------------------------------------------------------------------------
-    */
-
-    private function applyItem(
-        StockAdjustment $adjustment,
-        array $item,
-        int $index,
-        int $companyId,
-        int $storeId,
-        string $type,
-        string $transactionType
-    ): void {
-        $product = Product::query()
-            ->where('company_id', $companyId)
-            ->where('store_id', $storeId)
-            ->where('status', true)
-            ->lockForUpdate()
-            ->find((int) $item['product_id']);
-
-        if (!$product) {
-            throw ValidationException::withMessages([
-                "items.{$index}.product_id" =>
-                'The selected product is unavailable in this branch.',
-            ]);
-        }
-
-        $godownId = filled($item['godown_id'] ?? null)
-            ? (int) $item['godown_id']
-            : null;
-
-        $this->ensureGodown($godownId, $companyId, $storeId, $index);
-
-        $quantity = round((float) $item['qty'], 2);
-        $unitCost = round((float) $item['unit_cost'], 2);
-        $before = $this->lockedCurrentStock(
-            $companyId,
-            $storeId,
-            $godownId,
-            $product->id
-        );
-
-        if ($type === 'decrease' && $quantity > $before) {
-            throw ValidationException::withMessages([
-                "items.{$index}.qty" =>
-                'Quantity exceeds available stock of '
-                    . $this->formatQuantity($before)
-                    . '.',
-            ]);
-        }
-
-        $after = round(
-            $type === 'increase'
-                ? $before + $quantity
-                : $before - $quantity,
-            2
-        );
-        $totalCost = round($quantity * $unitCost, 2);
-
-        $adjustment->items()->create([
-            'product_id' => $product->id,
-            'godown_id' => $godownId,
-            'qty' => $quantity,
-            'unit_cost' => $unitCost,
-            'total_cost' => $totalCost,
-            'stock_before' => $before,
-            'stock_after' => $after,
-        ]);
-
-        $this->createLedger(
-            $adjustment,
-            $product,
-            $godownId,
-            $type === 'increase' ? $quantity : 0,
-            $type === 'decrease' ? $quantity : 0,
-            $after,
-            $unitCost,
-            $totalCost,
-            $transactionType
-        );
-
-        if ($godownId === null) {
-            $product->update(['current_stock' => $after]);
-        }
-    }
-
-    private function reverseItem(
-        StockAdjustment $adjustment,
-        mixed $item,
-        int $index,
-        int $companyId,
-        int $storeId,
-        string $transactionType
-    ): void {
-        $product = Product::query()
-            ->where('company_id', $companyId)
-            ->where('store_id', $storeId)
-            ->lockForUpdate()
-            ->findOrFail($item->product_id);
-
-        $godownId = $item->godown_id !== null
-            ? (int) $item->godown_id
-            : null;
-        $quantity = round((float) $item->qty, 2);
-        $before = $this->lockedCurrentStock(
-            $companyId,
-            $storeId,
-            $godownId,
-            $product->id
-        );
-
-        $reverseType = $adjustment->type === 'increase'
-            ? 'decrease'
-            : 'increase';
-
-        if ($reverseType === 'decrease' && $quantity > $before) {
-            throw ValidationException::withMessages([
-                'adjustment' =>
-                'Cannot reverse item '
-                    . ($index + 1)
-                    . ' because only '
-                    . $this->formatQuantity($before)
-                    . ' is currently available.',
-            ]);
-        }
-
-        $after = round(
-            $reverseType === 'increase'
-                ? $before + $quantity
-                : $before - $quantity,
-            2
-        );
-        $unitCost = round((float) $item->unit_cost, 2);
-
-        $this->createLedger(
-            $adjustment,
-            $product,
-            $godownId,
-            $reverseType === 'increase' ? $quantity : 0,
-            $reverseType === 'decrease' ? $quantity : 0,
-            $after,
-            $unitCost,
-            round($quantity * $unitCost, 2),
-            $transactionType
-        );
-
-        if ($godownId === null) {
-            $product->update(['current_stock' => $after]);
-        }
-    }
-
-    private function createLedger(
-        StockAdjustment $adjustment,
-        Product $product,
-        ?int $godownId,
-        float $qtyIn,
-        float $qtyOut,
-        float $balance,
-        float $unitCost,
-        float $totalCost,
-        string $transactionType
-    ): void {
-        StockLedger::query()->create([
-            'company_id' => $adjustment->company_id,
-            'store_id' => $adjustment->store_id,
-            'godown_id' => $godownId,
-            'product_id' => $product->id,
-            'transaction_date' => $adjustment->adjustment_date,
-            'transaction_type' => $transactionType,
-            'reference_id' => $adjustment->id,
-            'reference_no' => $adjustment->adjustment_no,
-            'qty_in' => $qtyIn,
-            'qty_out' => $qtyOut,
-            'balance_qty' => $balance,
-            'unit_cost' => $unitCost,
-            'total_cost' => $totalCost,
-            'remarks' => $adjustment->remarks,
-        ]);
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Stock Helpers
-    |--------------------------------------------------------------------------
-    */
-
-    private function currentStock(
-        int $companyId,
-        int $storeId,
-        ?int $godownId,
-        int $productId
-    ): float {
-        return round(
-            (float) ($this->stockLocationQuery(
-                $companyId,
-                $storeId,
-                $godownId,
-                $productId
-            )
-                ->latest('id')
-                ->value('balance_qty') ?? 0),
-            2
-        );
-    }
-
-    private function lockedCurrentStock(
-        int $companyId,
-        int $storeId,
-        ?int $godownId,
-        int $productId
-    ): float {
-        $ledger = $this->stockLocationQuery(
-            $companyId,
-            $storeId,
-            $godownId,
-            $productId
-        )
-            ->latest('id')
-            ->lockForUpdate()
-            ->first(['id', 'balance_qty']);
-
-        return round((float) ($ledger?->balance_qty ?? 0), 2);
-    }
-
-    private function stockLocationQuery(
-        int $companyId,
-        int $storeId,
-        ?int $godownId,
-        int $productId
-    ): Builder {
-        return StockLedger::query()
-            ->where('company_id', $companyId)
-            ->where('store_id', $storeId)
-            ->where('product_id', $productId)
-            ->when(
-                $godownId === null,
-                fn(Builder $query) => $query->whereNull('godown_id'),
-                fn(Builder $query) => $query->where(
-                    'godown_id',
-                    $godownId
-                )
-            );
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Context / Lookup Helpers
-    |--------------------------------------------------------------------------
-    */
 
     private function context(Request $request): array
     {
@@ -934,34 +624,6 @@ class StockAdjustmentController extends Controller implements HasMiddleware
         );
     }
 
-    private function ensureGodown(
-        ?int $godownId,
-        int $companyId,
-        int $storeId,
-        ?int $itemIndex = null
-    ): void {
-        if ($godownId === null) {
-            return;
-        }
-
-        $exists = Godown::query()
-            ->where('company_id', $companyId)
-            ->where('store_id', $storeId)
-            ->where('status', true)
-            ->whereKey($godownId)
-            ->exists();
-
-        if (!$exists) {
-            $key = $itemIndex === null
-                ? 'godown_id'
-                : "items.{$itemIndex}.godown_id";
-
-            throw ValidationException::withMessages([
-                $key => 'The selected Godown is unavailable in this branch.',
-            ]);
-        }
-    }
-
     private function godowns(int $companyId, int $storeId): mixed
     {
         return Godown::query()
@@ -985,36 +647,6 @@ class StockAdjustmentController extends Controller implements HasMiddleware
                 2
             ),
         ];
-    }
-
-    private function generateAdjustmentNo(int $storeId): string
-    {
-        do {
-            $number = 'ADJ-'
-                . $storeId
-                . '-'
-                . now()->format('YmdHis')
-                . '-'
-                . Str::upper(Str::random(4));
-        } while (
-            StockAdjustment::query()
-            ->where('adjustment_no', $number)
-            ->exists()
-        );
-
-        return $number;
-    }
-
-    private function nullableText(mixed $value): ?string
-    {
-        $text = trim((string) $value);
-
-        return $text === '' ? null : $text;
-    }
-
-    private function formatQuantity(float $quantity): string
-    {
-        return number_format($quantity, 2, '.', '');
     }
 
     /*

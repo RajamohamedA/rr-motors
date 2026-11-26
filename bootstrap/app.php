@@ -18,6 +18,11 @@ return Application::configure(
 
         web: __DIR__ . '/../routes/web.php',
 
+        /*
+        | Mobile app API (token auth, /api/v1/...)
+        */
+        api: __DIR__ . '/../routes/api.php',
+
         commands: __DIR__ . '/../routes/console.php',
 
         health: '/up',
@@ -71,6 +76,18 @@ return Application::configure(
 
             'business.context' =>
             BusinessContextMiddleware::class,
+
+            /*
+            |--------------------------------------------------------------------------
+            | Mobile API
+            |--------------------------------------------------------------------------
+            */
+
+            'api.branch' =>
+            \App\Http\Middleware\ApiBranchContext::class,
+
+            'api.can' =>
+            \App\Http\Middleware\ApiPermission::class,
 
         ]);
     })
