@@ -38,10 +38,22 @@ class BranchMetrics
         $totals = (clone $base)
             ->selectRaw('COUNT(*) AS bills')
             ->selectRaw('COALESCE(SUM(grand_total), 0) AS total')
-            ->selectRaw('COALESCE(SUM(paid_amount), 0) AS paid')
-            ->selectRaw('COALESCE(SUM(balance_amount), 0) AS credit')
             ->selectRaw('COALESCE(SUM(gst_total), 0) AS gst')
             ->first();
+
+        // Money taken on the bill itself. sales.paid_amount also grows when a
+        // later due receipt is allocated to the bill, so it would double count
+        // with dues_collected; sale_payments holds only the at-sale payments.
+        $paidAtSale = (float) DB::table('sale_payments')
+            ->join('sales', 'sales.id', '=', 'sale_payments.sale_id')
+            ->where('sales.company_id', $companyId)
+            ->where('sales.store_id', $storeId)
+            ->where('sales.status', '!=', 'Cancelled')
+            ->where('sale_payments.status', 'Completed')
+            ->whereDate('sales.invoice_date', '>=', $from)
+            ->whereDate('sales.invoice_date', '<=', $to)
+            ->sum('sale_payments.amount');
+        $total = (float) ($totals->total ?? 0);
 
         $profit = DB::table('sale_items')
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
@@ -63,9 +75,9 @@ class BranchMetrics
             'from' => $from,
             'to' => $to,
             'bills' => (int) ($totals->bills ?? 0),
-            'total' => round((float) ($totals->total ?? 0), 2),
-            'paid_at_sale' => round((float) ($totals->paid ?? 0), 2),
-            'credit_given' => round((float) ($totals->credit ?? 0), 2),
+            'total' => round($total, 2),
+            'paid_at_sale' => round($paidAtSale, 2),
+            'credit_given' => round(max(0, $total - $paidAtSale), 2),
             'gst' => round((float) ($totals->gst ?? 0), 2),
             'gross_profit' => round((float) $profit, 2),
             'dues_collected' => round((float) $collected, 2),
