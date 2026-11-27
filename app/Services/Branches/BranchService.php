@@ -217,7 +217,7 @@ class BranchService
             |--------------------------------------------------------------------------
             */
 
-            return Store::create([
+            $store = Store::create([
 
                 ...$validated,
 
@@ -239,11 +239,12 @@ class BranchService
                 'status' =>
                 (bool) $user->is_super_user,
             ]);
-        });
 
-        $this->unitProvisioningService->provision(
-            $store
-        );
+            // Keep branch and default units in the same transaction.
+            $this->unitProvisioningService->provision($store);
+
+            return $store;
+        });
 
         if (
             !(bool) $user->is_super_user
