@@ -25,8 +25,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\Rule;
@@ -36,14 +35,14 @@ use Inertia\Response;
 use Throwable;
 
 
-class SalesController extends Controller implements HasMiddleware
+class SalesController extends Controller
 {
     public function __construct(
         private readonly AccountTransactionService $accountTransactionService,
         private readonly SaleService $saleService
     ) {}
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware(

@@ -8,8 +8,7 @@ use App\Models\Store;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
@@ -18,9 +17,9 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class CashBankBookController extends Controller implements HasMiddleware
+class CashBankBookController extends Controller
 {
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware(

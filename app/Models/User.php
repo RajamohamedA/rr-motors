@@ -32,15 +32,12 @@ class User extends Authenticatable
         'remember_token',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'status' => 'boolean',
             'is_super_user' => 'boolean',
         ];
-    }
 
     public function company(): BelongsTo
     {

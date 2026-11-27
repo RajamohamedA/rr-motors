@@ -16,16 +16,13 @@ class MechanicPaymentAllocation extends Model
         'allocated_amount',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'mechanic_payment_id' => 'integer',
             'mechanic_commission_id' => 'integer',
             'allocated_amount' => 'decimal:2',
         ];
-    }
 
     public function scopeForContext(
         Builder $query,

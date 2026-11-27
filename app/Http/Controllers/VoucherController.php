@@ -14,8 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -25,13 +24,13 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
-class VoucherController extends Controller implements HasMiddleware
+class VoucherController extends Controller
 {
     public function __construct(
         private readonly AccountTransactionService $accountTransactions
     ) {}
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware('permission:voucher.view', only: ['index']),

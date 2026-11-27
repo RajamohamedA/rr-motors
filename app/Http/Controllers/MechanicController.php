@@ -10,16 +10,15 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-class MechanicController extends Controller implements HasMiddleware
+class MechanicController extends Controller
 {
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware(

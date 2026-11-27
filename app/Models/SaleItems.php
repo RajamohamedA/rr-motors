@@ -71,9 +71,7 @@ class SaleItems extends Model
     |--------------------------------------------------------------------------
     */
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'quantity' =>
             'decimal:3',
 
@@ -110,7 +108,6 @@ class SaleItems extends Model
             'gross_profit' =>
             'decimal:2',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------

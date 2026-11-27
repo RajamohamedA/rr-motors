@@ -12,8 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -22,13 +21,13 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
-class StockAdjustmentController extends Controller implements HasMiddleware
+class StockAdjustmentController extends Controller
 {
     public function __construct(
         private readonly StockAdjustmentService $adjustments
     ) {}
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware(

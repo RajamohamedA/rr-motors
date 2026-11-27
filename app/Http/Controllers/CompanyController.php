@@ -6,12 +6,11 @@ use App\Http\Requests\CompanyRequest;
 use App\Models\Company;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 
-class CompanyController extends Controller implements HasMiddleware
+class CompanyController extends Controller
 {
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware('permission:company.view', only: ['index']),

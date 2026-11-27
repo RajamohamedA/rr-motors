@@ -28,12 +28,9 @@ class Company extends Model
         'status',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'status' => 'boolean',
         ];
-    }
 
     public function stores()
     {

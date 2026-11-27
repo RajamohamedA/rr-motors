@@ -16,12 +16,9 @@ class CustomerPaymentAllocation extends Model
         'allocated_amount',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'allocated_amount' => 'decimal:2',
         ];
-    }
 
     public function scopeForContext(
         Builder $query,

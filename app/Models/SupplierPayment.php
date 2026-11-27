@@ -33,9 +33,7 @@ class SupplierPayment extends Model
         'cancelled_at',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'supplier_id' => 'integer',
@@ -47,7 +45,6 @@ class SupplierPayment extends Model
             'cancelled_by' => 'integer',
             'cancelled_at' => 'datetime',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------

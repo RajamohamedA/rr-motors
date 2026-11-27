@@ -10,8 +10,7 @@ use App\Services\StockService;
 use App\Support\AppResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -20,7 +19,7 @@ use Inertia\Response;
 use RuntimeException;
 use Throwable;
 
-class StockTransferController extends Controller implements HasMiddleware
+class StockTransferController extends Controller
 {
     protected StockService $stockService;
 
@@ -37,7 +36,7 @@ class StockTransferController extends Controller implements HasMiddleware
     |--------------------------------------------------------------------------
     */
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware(

@@ -16,8 +16,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -27,7 +26,7 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 
-class GodownController extends Controller implements HasMiddleware
+class GodownController extends Controller
 {
     /*
     |--------------------------------------------------------------------------
@@ -35,7 +34,7 @@ class GodownController extends Controller implements HasMiddleware
     |--------------------------------------------------------------------------
     */
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
 

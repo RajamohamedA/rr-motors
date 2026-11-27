@@ -8,6 +8,7 @@ use App\Services\Gst\ApiGstProvider;
 use App\Services\Gst\MockGstProvider;
 use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
+use Laravel\Sanctum\Sanctum;
 use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
@@ -17,6 +18,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        /*
+        | The personal_access_tokens migration is published in
+        | database/migrations; stop Sanctum 3 from loading its own copy.
+        */
+        Sanctum::ignoreMigrations();
+
         /*
         |--------------------------------------------------------------------------
         | GST Provider Binding

@@ -32,15 +32,12 @@ class Account extends Model
         'created_by',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'opening_balance' => 'decimal:2',
             'opening_balance_date' => 'date',
             'is_system' => 'boolean',
             'status' => 'boolean',
         ];
-    }
 
     public function scopeForContext(
         Builder $query,

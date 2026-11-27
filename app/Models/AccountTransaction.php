@@ -73,9 +73,7 @@ class AccountTransaction extends Model
     |--------------------------------------------------------------------------
     */
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'account_id' => 'integer',
@@ -87,7 +85,6 @@ class AccountTransaction extends Model
             'reversal_of_id' => 'integer',
             'created_by' => 'integer',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------

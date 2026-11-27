@@ -7,15 +7,14 @@ use App\Support\AppResponse;
 
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Validation\Rule;
 
 use Inertia\Inertia;
 use Inertia\Response;
 
 
-class UnitController extends Controller implements HasMiddleware
+class UnitController extends Controller
 {
     /*
     |--------------------------------------------------------------------------
@@ -23,7 +22,7 @@ class UnitController extends Controller implements HasMiddleware
     |--------------------------------------------------------------------------
     */
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
 

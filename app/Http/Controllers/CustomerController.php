@@ -13,15 +13,14 @@ use App\Services\Customers\CustomerService;
 use App\Support\AppResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-class CustomerController extends Controller implements HasMiddleware
+class CustomerController extends Controller
 {
     public function __construct(
         private readonly CustomerService $customerService
@@ -33,7 +32,7 @@ class CustomerController extends Controller implements HasMiddleware
     |--------------------------------------------------------------------------
     */
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
 
