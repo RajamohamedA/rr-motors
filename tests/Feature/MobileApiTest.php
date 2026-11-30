@@ -10,6 +10,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -481,5 +482,45 @@ class MobileApiTest extends TestCase
         $this->getJson("/api/v1/branches/{$this->store->id}")
             ->assertOk()
             ->assertJsonStructure(['data' => ['figures' => ['today', 'this_month', 'receivable', 'payable', 'stock']]]);
+    }
+
+    // ---------------------------------------------------- own profile
+
+    public function test_user_can_edit_own_profile(): void
+    {
+        $user = $this->staff();
+        $other = $this->staff();
+        $other->update(['mobile' => '9000000001']);
+        $token = $user->createToken('phone')->plainTextToken;
+
+        $this->withToken($token)->putJson('/api/v1/me', [
+            'name' => 'New Name', 'email' => 'NEW@Example.com', 'mobile' => '98450 11111',
+        ])->assertOk()
+            ->assertJsonPath('data.user.name', 'New Name')
+            ->assertJsonPath('data.user.email', 'new@example.com')
+            ->assertJsonPath('data.user.mobile', '9845011111');
+
+        // Mobile and email are login ids: no duplicates.
+        $this->withToken($token)->putJson('/api/v1/me', [
+            'name' => 'New Name', 'email' => $other->email, 'mobile' => '9000000001',
+        ])->assertStatus(422)->assertJsonValidationErrors(['email', 'mobile']);
+    }
+
+    public function test_change_password_checks_current_and_signs_out_other_devices(): void
+    {
+        $user = $this->staff();
+        $user->createToken('old-phone');
+        $token = $user->createToken('phone')->plainTextToken;
+
+        $this->withToken($token)->putJson('/api/v1/me/password', [
+            'current_password' => 'wrong', 'password' => 'NewPass@123', 'password_confirmation' => 'NewPass@123',
+        ])->assertStatus(422)->assertJsonValidationErrors(['current_password']);
+
+        $this->withToken($token)->putJson('/api/v1/me/password', [
+            'current_password' => 'password', 'password' => 'NewPass@123', 'password_confirmation' => 'NewPass@123',
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('NewPass@123', $user->fresh()->password));
+        $this->assertDatabaseCount('personal_access_tokens', 1);
     }
 }

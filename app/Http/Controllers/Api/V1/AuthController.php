@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Middleware\ApiBranchContext;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends ApiController
@@ -92,6 +94,94 @@ class AuthController extends ApiController
             'company' => $this->companyPayload($company),
             'branches' => $this->branchesPayload($user),
         ]);
+    }
+
+    /** PUT /me  { name, email, mobile? } — edit own profile. */
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            // Mobile is also a login id, so it must stay unique.
+            'mobile' => ['nullable', 'string', 'max:30', Rule::unique('users', 'mobile')->ignore($user->id)],
+        ]);
+        $validated['name'] = trim($validated['name']);
+        $validated['email'] = Str::lower(trim($validated['email']));
+        $mobile = preg_replace('/\s+/', '', (string) ($validated['mobile'] ?? ''));
+        $validated['mobile'] = $mobile !== '' ? $mobile : null;
+
+        $old = $user->only(['name', 'email', 'mobile']);
+        if ($user->email !== $validated['email']) {
+            $user->forceFill(['email_verified_at' => null]);
+        }
+        $user->update($validated);
+        $new = $user->only(['name', 'email', 'mobile']);
+
+        $changed = array_keys(array_filter($new, fn($v, $k) => (string) $v !== (string) $old[$k], ARRAY_FILTER_USE_BOTH));
+        if ($changed) {
+            ActivityLogger::log(
+                module: 'profile',
+                action: 'updated',
+                description: "Updated profile for {$user->name} (mobile app)",
+                subject: $user,
+                oldValues: array_intersect_key($old, array_flip($changed)),
+                newValues: array_intersect_key($new, array_flip($changed)),
+            );
+        }
+
+        return $this->ok(['user' => $this->userPayload($user->refresh())], 'Profile updated successfully.');
+    }
+
+    /**
+     * PUT /me/password  { current_password, password, password_confirmation }
+     * Signs out the user's other devices; this token stays valid.
+     */
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed', 'different:current_password'],
+        ]);
+
+        // Own limiter (5 wrong tries / minute); a route throttle would share
+        // the counter with the group's general request limit.
+        $throttleKey = 'api-password|' . $user->id;
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            throw ValidationException::withMessages([
+                'current_password' => trans('auth.throttle', [
+                    'seconds' => RateLimiter::availableIn($throttleKey),
+                    'minutes' => ceil(RateLimiter::availableIn($throttleKey) / 60),
+                ]),
+            ])->status(429);
+        }
+
+        if (!Hash::check($validated['current_password'], $user->password)) {
+            RateLimiter::hit($throttleKey);
+
+            throw ValidationException::withMessages([
+                'current_password' => 'The current password is incorrect.',
+            ]);
+        }
+
+        RateLimiter::clear($throttleKey);
+        $user->update(['password' => Hash::make($validated['password'])]);
+        $currentId = $user->currentAccessToken()?->id;
+        $user->tokens()->when($currentId, fn($q) => $q->where('id', '!=', $currentId))->delete();
+
+        ActivityLogger::log(
+            module: 'profile',
+            action: 'password-changed',
+            description: "Changed password for {$user->name} (mobile app)",
+            subject: $user,
+            oldValues: ['password' => '********'],
+            newValues: ['password' => 'Changed'],
+        );
+
+        return $this->ok(null, 'Password changed. Other devices have been signed out.');
     }
 
     private function userPayload(User $user): array

@@ -39,6 +39,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::get('/me', [AuthController::class, 'me'])->name('me');
+        Route::put('/me', [AuthController::class, 'updateProfile'])->name('me.update');
+        Route::put('/me/password', [AuthController::class, 'updatePassword'])->name('me.password');
 
         // Branch management
         Route::get('/branches', [BranchController::class, 'index'])->name('branches.index');
