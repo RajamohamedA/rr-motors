@@ -43,9 +43,7 @@ class Product extends Model
         'status',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'category_id' => 'integer',
@@ -64,7 +62,6 @@ class Product extends Model
             'maximum_stock' => 'decimal:2',
             'status' => 'boolean',
         ];
-    }
 
     protected static function booted(): void
     {

@@ -70,9 +70,7 @@ class SupplierLedgerEntry extends Model
     |--------------------------------------------------------------------------
     */
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'supplier_id' => 'integer',
@@ -89,7 +87,6 @@ class SupplierLedgerEntry extends Model
 
             'created_by' => 'integer',
         ];
-    }
 
 
     /*

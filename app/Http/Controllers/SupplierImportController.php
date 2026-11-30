@@ -7,8 +7,7 @@ use App\Models\Supplier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -21,7 +20,7 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class SupplierImportController extends Controller implements HasMiddleware
+class SupplierImportController extends Controller
 {
     private const MAX_ROWS = 3000;
 
@@ -45,7 +44,7 @@ class SupplierImportController extends Controller implements HasMiddleware
         'status',
     ];
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware(

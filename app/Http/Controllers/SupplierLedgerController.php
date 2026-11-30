@@ -10,13 +10,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
-class SupplierLedgerController extends Controller implements HasMiddleware
+class SupplierLedgerController extends Controller
 {
     /*
     |--------------------------------------------------------------------------
@@ -24,7 +23,7 @@ class SupplierLedgerController extends Controller implements HasMiddleware
     |--------------------------------------------------------------------------
     */
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware(

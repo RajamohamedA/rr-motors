@@ -48,9 +48,7 @@ class Sales extends Model
         'status',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'quotation_id' => 'integer',
@@ -69,7 +67,6 @@ class Sales extends Model
             'commission_percent' => 'decimal:2',
             'commission_amount' => 'decimal:2',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------

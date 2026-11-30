@@ -9,17 +9,16 @@ use App\Models\Sales;
 use App\Models\Store;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
-class AccountDashboardController extends Controller implements HasMiddleware
+class AccountDashboardController extends Controller
 {
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware('permission:accounts.dashboard.view'),

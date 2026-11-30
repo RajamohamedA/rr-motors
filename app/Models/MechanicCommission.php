@@ -37,9 +37,7 @@ class MechanicCommission extends Model
         'remarks',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'mechanic_id' => 'integer',
@@ -50,7 +48,6 @@ class MechanicCommission extends Model
             'paid_amount' => 'decimal:2',
             'balance_amount' => 'decimal:2',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------

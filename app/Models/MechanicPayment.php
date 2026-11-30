@@ -32,9 +32,7 @@ class MechanicPayment extends Model
         'cancelled_at',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'mechanic_id' => 'integer',
@@ -45,7 +43,6 @@ class MechanicPayment extends Model
             'cancelled_by' => 'integer',
             'cancelled_at' => 'datetime',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------

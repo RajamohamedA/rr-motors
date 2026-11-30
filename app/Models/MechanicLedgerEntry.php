@@ -55,9 +55,7 @@ class MechanicLedgerEntry extends Model
         'created_by',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'mechanic_id' => 'integer',
@@ -69,7 +67,6 @@ class MechanicLedgerEntry extends Model
             'reversal_of_id' => 'integer',
             'created_by' => 'integer',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------

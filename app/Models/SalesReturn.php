@@ -47,9 +47,7 @@ class SalesReturn extends Model
         'remarks',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'sale_id' => 'integer',
@@ -63,7 +61,6 @@ class SalesReturn extends Model
             'total_amount' => 'decimal:2',
             'refund_amount' => 'decimal:2',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------

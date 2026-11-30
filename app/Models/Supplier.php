@@ -33,16 +33,13 @@ class Supplier extends Model
         'remarks',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'opening_balance' => 'decimal:2',
             'credit_limit' => 'decimal:2',
             'credit_days' => 'integer',
             'status' => 'boolean',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------

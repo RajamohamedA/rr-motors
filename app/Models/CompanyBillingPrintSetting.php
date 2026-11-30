@@ -13,13 +13,10 @@ class CompanyBillingPrintSetting extends Model
         'updated_by',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'settings' => 'array',
         ];
-    }
 
     public function company(): BelongsTo
     {

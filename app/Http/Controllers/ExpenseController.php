@@ -7,12 +7,12 @@ use App\Models\AccountTransaction;
 use App\Models\Expense;
 use App\Models\Store;
 use App\Services\AccountTransactionService;
+use App\Services\Expenses\ExpenseService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -21,13 +21,14 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
-class ExpenseController extends Controller implements HasMiddleware
+class ExpenseController extends Controller
 {
     public function __construct(
-        private readonly AccountTransactionService $accountTransactions
+        private readonly AccountTransactionService $accountTransactions,
+        private readonly ExpenseService $expenses
     ) {}
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware(
@@ -226,101 +227,14 @@ class ExpenseController extends Controller implements HasMiddleware
     {
         [$companyId, $storeId] = $this->context($request);
 
-        $validated = $request->validate([
-            'account_id' => ['required', 'integer'],
-            'expense_date' => ['required', 'date', 'before_or_equal:today'],
-            'expense_category' => ['required', 'string', 'max:100'],
-            'payee_name' => ['nullable', 'string', 'max:150'],
-            'amount' => [
-                'required',
-                'numeric',
-                'gt:0',
-                'max:9999999999999.99',
-            ],
-            'payment_mode' => [
-                'required',
-                Rule::in(array_keys($this->paymentModes())),
-            ],
-            'reference_no' => ['nullable', 'string', 'max:150'],
-            'remarks' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $validated = $request->validate(ExpenseService::rules());
 
-        $account = Account::query()
-            ->forContext($companyId, $storeId)
-            ->active()
-            ->find($validated['account_id']);
-
-        if (!$account) {
-            throw ValidationException::withMessages([
-                'account_id' =>
-                'Select an active Cash/Bank account from the current branch.',
-            ]);
-        }
-
-        $expense = DB::transaction(function () use (
-            $request,
+        $expense = $this->expenses->create(
             $validated,
             $companyId,
             $storeId,
-            $account
-        ): Expense {
-            $amount = round((float) $validated['amount'], 2);
-
-            $this->accountTransactions->ensureSufficientBalance(
-                companyId: $companyId,
-                storeId: $storeId,
-                accountId: (int) $account->id,
-                requiredAmount: $amount,
-                asOfDate: $validated['expense_date'],
-                lock: true
-            );
-
-            $expense = Expense::query()->create([
-                'company_id' => $companyId,
-                'store_id' => $storeId,
-                'account_id' => $account->id,
-                'expense_no' => Expense::generateExpenseNo(
-                    $companyId,
-                    $storeId
-                ),
-                'expense_date' => $validated['expense_date'],
-                'expense_category' => trim(
-                    $validated['expense_category']
-                ),
-                'payee_name' => $this->nullableString(
-                    $validated['payee_name'] ?? null
-                ),
-                'amount' => $amount,
-                'payment_mode' => $validated['payment_mode'],
-                'reference_no' => $this->nullableString(
-                    $validated['reference_no'] ?? null
-                ),
-                'remarks' => $this->nullableString(
-                    $validated['remarks'] ?? null
-                ),
-                'status' => Expense::STATUS_COMPLETED,
-                'created_by' => $request->user()?->id,
-            ]);
-
-            $this->accountTransactions->credit(
-                companyId: $companyId,
-                storeId: $storeId,
-                accountId: (int) $account->id,
-                transactionDate: $expense->expense_date->toDateString(),
-                transactionType: AccountTransaction::TYPE_EXPENSE,
-                referenceType: $expense->getMorphClass(),
-                referenceId: (int) $expense->id,
-                amount: $amount,
-                referenceNo: $expense->expense_no,
-                paymentMode: $expense->payment_mode,
-                externalReference: $expense->reference_no,
-                remarks: $expense->remarks
-                    ?: 'Expense: ' . $expense->expense_category,
-                createdBy: $request->user()?->id
-            );
-
-            return $expense;
-        });
+            $request->user()?->id
+        );
 
         return redirect()
             ->route('expenses.show', $expense)
@@ -367,46 +281,13 @@ class ExpenseController extends Controller implements HasMiddleware
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        DB::transaction(function () use (
-            $request,
+        $this->expenses->cancel(
             $expense,
             $companyId,
-            $storeId
-        ): void {
-            $lockedExpense = Expense::query()
-                ->forContext($companyId, $storeId)
-                ->whereKey($expense->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($lockedExpense->isCancelled()) {
-                throw ValidationException::withMessages([
-                    'expense' => 'This expense has already been cancelled.',
-                ]);
-            }
-
-            $cancelRemarks = $this->nullableString(
-                $request->input('remarks')
-            ) ?: 'Cancellation of expense ' . $lockedExpense->expense_no;
-
-            $this->accountTransactions->reverseReference(
-                companyId: $companyId,
-                storeId: $storeId,
-                referenceType: $lockedExpense->getMorphClass(),
-                referenceId: (int) $lockedExpense->id,
-                remarks: $cancelRemarks,
-                createdBy: $request->user()?->id,
-                transactionDate: Carbon::now('Asia/Kolkata')->toDateString()
-            );
-
-            $lockedExpense->forceFill([
-                'status' => Expense::STATUS_CANCELLED,
-                'cancelled_by' => $request->user()?->id,
-                'cancelled_at' => now(),
-                'remarks' => $lockedExpense->remarks
-                    ?: $cancelRemarks,
-            ])->save();
-        });
+            $storeId,
+            $request->user()?->id,
+            $request->input('remarks')
+        );
 
         return redirect()
             ->route('expenses.show', $expense)
@@ -492,42 +373,12 @@ class ExpenseController extends Controller implements HasMiddleware
 
     private function categories(int $companyId, int $storeId): array
     {
-        $stored = Expense::query()
-            ->forContext($companyId, $storeId)
-            ->whereNotNull('expense_category')
-            ->where('expense_category', '!=', '')
-            ->distinct()
-            ->orderBy('expense_category')
-            ->pluck('expense_category');
-
-        return $stored
-            ->merge([
-                'Electricity',
-                'Rent',
-                'Salary and Wages',
-                'Transport',
-                'Repairs and Maintenance',
-                'Office Supplies',
-                'Telephone and Internet',
-                'Fuel',
-                'Miscellaneous',
-            ])
-            ->filter()
-            ->unique(fn(string $value) => mb_strtolower($value))
-            ->sort()
-            ->values()
-            ->all();
+        return $this->expenses->categories($companyId, $storeId);
     }
 
     private function paymentModes(): array
     {
-        return [
-            'cash' => 'Cash',
-            'gpay' => 'GPay / UPI',
-            'bank_transfer' => 'Bank Transfer',
-            'card' => 'Card',
-            'cheque' => 'Cheque',
-        ];
+        return ExpenseService::paymentModes();
     }
 
     private function periodLabel(

@@ -13,13 +13,10 @@ class BranchBillingPrintSetting extends Model
         'updated_by',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'store_id' => 'integer',
             'overrides' => 'array',
         ];
-    }
 
     public function store(): BelongsTo
     {

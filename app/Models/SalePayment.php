@@ -27,14 +27,11 @@ class SalePayment extends Model
         'cancelled_at',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'payment_date' => 'date',
             'amount' => 'decimal:2',
             'cancelled_at' => 'datetime',
         ];
-    }
 
     public function scopeForContext(
         Builder $query,

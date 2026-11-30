@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Business;
 
+use App\Services\Branches\BranchService;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\Store;
@@ -19,6 +20,10 @@ use Inertia\Response;
 
 class BranchController extends Controller
 {
+    public function __construct(
+        private readonly BranchService $branches
+    ) {}
+
     /*
     |--------------------------------------------------------------------------
     | Index
@@ -271,354 +276,34 @@ class BranchController extends Controller
     }
 
 
-    /*
-    |--------------------------------------------------------------------------
-    | Store
-    |--------------------------------------------------------------------------
-    */
-
     public function store(
-        Request $request,
-        UnitProvisioningService $unitProvisioningService
+        Request $request
     ): RedirectResponse {
-
         $user =
             $request->user();
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Security
-        |--------------------------------------------------------------------------
-        */
 
         $this->ensureCompanyAdmin(
             $user
         );
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Company
-        |--------------------------------------------------------------------------
-        */
 
         $company =
             $this->getActiveCompany(
                 $user
             );
 
-
-        /*
-        |--------------------------------------------------------------------------
-        | Validation
-        |--------------------------------------------------------------------------
-        |
-        | Intentionally NOT accepted:
-        |
-        | company_id
-        | branch_number
-        | store_code
-        | status
-        |
-        */
-
         $validated =
-            $request->validate([
-
-                'store_name' => [
-
-                    'required',
-                    'string',
-                    'max:255',
-
-                    Rule::unique(
-                        'stores',
-                        'store_name'
-                    )->where(
-                        fn(
-                            $query
-                        ) =>
-                        $query->where(
-                            'company_id',
-                            $company->id
-                        )
-                    ),
-                ],
-
-                'contact_person' => [
-                    'nullable',
-                    'string',
-                    'max:255',
-                ],
-
-                'phone' => [
-                    'nullable',
-                    'string',
-                    'max:30',
-                ],
-
-                'email' => [
-                    'nullable',
-                    'email',
-                    'max:255',
-                ],
-
-                'address' => [
-                    'nullable',
-                    'string',
-                    'max:1000',
-                ],
-
-                'city' => [
-                    'nullable',
-                    'string',
-                    'max:100',
-                ],
-
-                'state' => [
-                    'nullable',
-                    'string',
-                    'max:100',
-                ],
-
-                'country' => [
-                    'nullable',
-                    'string',
-                    'max:100',
-                ],
-
-                'pincode' => [
-                    'nullable',
-                    'string',
-                    'max:20',
-                ],
-            ]);
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Create Branch
-        |--------------------------------------------------------------------------
-        */
+            $request->validate(
+                $this->branches->rules(
+                    $company->id
+                )
+            );
 
         $store =
-            DB::transaction(
-                function () use (
-                    $validated,
-                    $company,
-                    $user,
-                    $unitProvisioningService
-                ) {
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Lock Company
-                    |--------------------------------------------------------------------------
-                    |
-                    | Both Super Admin and Business Portal use this same concept.
-                    |
-                    | Locking the company row serializes branch-number generation
-                    | for this company.
-                    |
-                    */
-
-                    $lockedCompany =
-                        Company::query()
-                        ->where(
-                            'id',
-                            $company->id
-                        )
-                        ->lockForUpdate()
-                        ->firstOrFail();
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Re-check Company Status
-                    |--------------------------------------------------------------------------
-                    */
-
-                    if (
-                        !(bool) $lockedCompany->status
-                    ) {
-
-                        abort(
-                            409,
-                            'Company is inactive.'
-                        );
-                    }
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Ensure Company Code Exists
-                    |--------------------------------------------------------------------------
-                    */
-
-                    if (
-                        empty($lockedCompany->company_code)
-                    ) {
-
-                        $lockedCompany->company_code =
-                            Company::generateCompanyCode(
-                                $lockedCompany->company_name
-                            );
-
-
-                        $lockedCompany->save();
-                    }
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Last Branch Number For This Company
-                    |--------------------------------------------------------------------------
-                    */
-
-                    $lastBranchNumber =
-                        Store::query()
-
-                        ->where(
-                            'company_id',
-                            $lockedCompany->id
-                        )
-
-                        ->max(
-                            'branch_number'
-                        )
-
-                        ?? 0;
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Next Branch Number
-                    |--------------------------------------------------------------------------
-                    */
-
-                    $nextBranchNumber =
-                        ((int) $lastBranchNumber)
-                        + 1;
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Company-Based Branch Code
-                    |--------------------------------------------------------------------------
-                    |
-                    | Example:
-                    |
-                    | Company code:
-                    | RAJA
-                    |
-                    | Branches:
-                    |
-                    | RAJA-B001
-                    | RAJA-B002
-                    | RAJA-B003
-                    |
-                    */
-
-                    $storeCode =
-                        strtoupper(
-                            $lockedCompany->company_code
-                        )
-
-                        . '-B'
-
-                        . str_pad(
-                            $nextBranchNumber,
-                            3,
-                            '0',
-                            STR_PAD_LEFT
-                        );
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Safety Duplicate Check
-                    |--------------------------------------------------------------------------
-                    */
-
-                    if (
-                        Store::query()
-                        ->where(
-                            'company_id',
-                            $lockedCompany->id
-                        )
-                        ->where(
-                            'store_code',
-                            $storeCode
-                        )
-                        ->exists()
-                    ) {
-
-                        abort(
-                            409,
-                            'Unable to generate a unique branch code. Please try again.'
-                        );
-                    }
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Create Pending Branch
-                    |--------------------------------------------------------------------------
-                    */
-
-                    $store = Store::create([
-
-                        ...$validated,
-
-                        'company_id' =>
-                        $lockedCompany->id,
-
-                        'branch_number' =>
-                        $nextBranchNumber,
-
-                        'store_code' =>
-                        $storeCode,
-
-                        /*
-                        |--------------------------------------------------------------------------
-                        | Company Admin Cannot Activate Branch
-                        |--------------------------------------------------------------------------
-                        */
-
-                        'status' =>
-                        (bool) $user->is_super_user,
-                    ]);
-                    // Keep branch and default units in the same transaction.
-                    $unitProvisioningService->provision($store);
-
-                    return $store;
-                }
-            );
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Notify Super Admin
-        |--------------------------------------------------------------------------
-        */
-
-        if (
-            !(bool) $user->is_super_user
-        ) {
-
-            $this->notifySuperAdmins(
+            $this->branches->create(
+                $validated,
                 $company,
-                $store
+                $user
             );
-        }
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Response
-        |--------------------------------------------------------------------------
-        */
 
         return AppResponse::successRoute(
             'business.branches.index',
@@ -796,80 +481,12 @@ class BranchController extends Controller
         */
 
         $validated =
-            $request->validate([
-
-                'store_name' => [
-
-                    'required',
-                    'string',
-                    'max:255',
-
-                    Rule::unique(
-                        'stores',
-                        'store_name'
-                    )
-                        ->where(
-                            fn(
-                                $query
-                            ) =>
-                            $query->where(
-                                'company_id',
-                                $company->id
-                            )
-                        )
-                        ->ignore(
-                            $store->id
-                        ),
-                ],
-
-                'contact_person' => [
-                    'nullable',
-                    'string',
-                    'max:255',
-                ],
-
-                'phone' => [
-                    'nullable',
-                    'string',
-                    'max:30',
-                ],
-
-                'email' => [
-                    'nullable',
-                    'email',
-                    'max:255',
-                ],
-
-                'address' => [
-                    'nullable',
-                    'string',
-                    'max:1000',
-                ],
-
-                'city' => [
-                    'nullable',
-                    'string',
-                    'max:100',
-                ],
-
-                'state' => [
-                    'nullable',
-                    'string',
-                    'max:100',
-                ],
-
-                'country' => [
-                    'nullable',
-                    'string',
-                    'max:100',
-                ],
-
-                'pincode' => [
-                    'nullable',
-                    'string',
-                    'max:20',
-                ],
-            ]);
+            $request->validate(
+                $this->branches->rules(
+                    $company->id,
+                    $store->id
+                )
+            );
 
 
         /*
@@ -894,61 +511,6 @@ class BranchController extends Controller
             'Branch details updated successfully.'
         );
     }
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | Notify Super Admins
-    |--------------------------------------------------------------------------
-    */
-
-    private function notifySuperAdmins(
-        Company $company,
-        Store $store
-    ): void {
-
-        /*
-        |--------------------------------------------------------------------------
-        | Active Super Admins
-        |--------------------------------------------------------------------------
-        */
-
-        $superAdmins =
-            User::query()
-            ->where(
-                'is_super_user',
-                true
-            )
-            ->where(
-                'status',
-                true
-            )
-            ->get();
-
-
-        if (
-            $superAdmins->isEmpty()
-        ) {
-
-            return;
-        }
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Send Approval Request
-        |--------------------------------------------------------------------------
-        */
-
-        Notification::send(
-            $superAdmins,
-            new BranchApprovalRequested(
-                $company,
-                $store
-            )
-        );
-    }
-
 
     /*
     |--------------------------------------------------------------------------

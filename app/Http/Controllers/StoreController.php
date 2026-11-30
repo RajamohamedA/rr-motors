@@ -6,12 +6,11 @@ use App\Http\Requests\StoreRequest;
 use App\Models\Company;
 use App\Models\Store;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 
-class StoreController extends Controller implements HasMiddleware
+class StoreController extends Controller
 {
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware('permission:store.view', only: ['index']),

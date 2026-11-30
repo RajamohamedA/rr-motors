@@ -1,86 +1,33 @@
 <?php
 
-use App\Http\Middleware\BusinessContextMiddleware;
-use App\Http\Middleware\HandleInertiaRequests;
-use App\Http\Middleware\SuperAdminMiddleware;
-use Illuminate\Foundation\Application;
-use Illuminate\Foundation\Configuration\Exceptions;
-use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Request;
-use Spatie\Permission\Middleware\PermissionMiddleware;
-use Spatie\Permission\Middleware\RoleMiddleware;
-use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
+/*
+|--------------------------------------------------------------------------
+| Create The Application (Laravel 10 structure, runs on PHP 8.1+)
+|--------------------------------------------------------------------------
+|
+| Middleware is registered in app/Http/Kernel.php, routes in
+| app/Providers/RouteServiceProvider.php and JSON error rendering for
+| /api/* in app/Exceptions/Handler.php.
+|
+*/
 
-return Application::configure(
-    basePath: dirname(__DIR__)
-)
-    ->withRouting(
+$app = new Illuminate\Foundation\Application(
+    $_ENV['APP_BASE_PATH'] ?? dirname(__DIR__)
+);
 
-        web: __DIR__ . '/../routes/web.php',
+$app->singleton(
+    Illuminate\Contracts\Http\Kernel::class,
+    App\Http\Kernel::class
+);
 
-        commands: __DIR__ . '/../routes/console.php',
+$app->singleton(
+    Illuminate\Contracts\Console\Kernel::class,
+    App\Console\Kernel::class
+);
 
-        health: '/up',
+$app->singleton(
+    Illuminate\Contracts\Debug\ExceptionHandler::class,
+    App\Exceptions\Handler::class
+);
 
-    )
-
-    ->withMiddleware(function (Middleware $middleware): void {
-
-        /*
-        |--------------------------------------------------------------------------
-        | Inertia Web Middleware
-        |--------------------------------------------------------------------------
-        */
-
-        $middleware->web(
-            append: [
-                \App\Http\Middleware\EnsureActiveUser::class,
-                HandleInertiaRequests::class,
-            ]
-        );
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Middleware Aliases
-        |--------------------------------------------------------------------------
-        */
-
-        $middleware->alias([
-
-            'permission' =>
-            PermissionMiddleware::class,
-
-            'role' =>
-            RoleMiddleware::class,
-
-            'role_or_permission' =>
-            RoleOrPermissionMiddleware::class,
-
-            'active.branch' =>
-            \App\Http\Middleware\ActiveBranch::class,
-
-            'super.admin' =>
-            SuperAdminMiddleware::class,
-
-            /*
-            |--------------------------------------------------------------------------
-            | Business Context
-            |--------------------------------------------------------------------------
-            */
-
-            'business.context' =>
-            BusinessContextMiddleware::class,
-
-        ]);
-    })
-
-    ->withExceptions(function (Exceptions $exceptions): void {
-
-        $exceptions->shouldRenderJsonWhen(
-            fn(Request $request) =>
-            $request->is('api/*'),
-        );
-    })
-
-    ->create();
+return $app;

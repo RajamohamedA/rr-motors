@@ -41,9 +41,7 @@ class CustomerLedgerEntry extends Model
         'created_by',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'store_id' => 'integer',
             'customer_id' => 'integer',
@@ -55,7 +53,6 @@ class CustomerLedgerEntry extends Model
             'reversal_of_id' => 'integer',
             'created_by' => 'integer',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------

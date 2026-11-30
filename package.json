@@ -17,7 +17,7 @@
     },
     "dependencies": {
         "@fortawesome/fontawesome-free": "^7.3.0",
-        "@inertiajs/react": "^3.7.0",
+        "@inertiajs/react": "^2.3.29",
         "@popperjs/core": "^2.11.8",
         "admin-lte": "^4.1.0",
         "apexcharts": "^5.16.0",

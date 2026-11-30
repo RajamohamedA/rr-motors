@@ -8,8 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
+use App\Support\ControllerMiddleware as Middleware;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -18,7 +17,7 @@ use Inertia\Response;
 use Picqer\Barcode\BarcodeGeneratorSVG;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
-class BarcodeLabelController extends Controller implements HasMiddleware
+class BarcodeLabelController extends Controller
 {
     private const PAPER_A4 = 'a4';
     private const PAPER_A5 = 'a5';
@@ -31,7 +30,7 @@ class BarcodeLabelController extends Controller implements HasMiddleware
     private const PRICE_BOTH = 'both';
     private const PRICE_NONE = 'none';
 
-    public static function middleware(): array
+    public static function routeMiddleware(): array
     {
         return [
             new Middleware(

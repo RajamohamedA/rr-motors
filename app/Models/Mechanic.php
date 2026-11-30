@@ -23,13 +23,10 @@ class Mechanic extends Model
         'status',
     ];
 
-    protected function casts(): array
-    {
-        return [
+    protected $casts = [
             'company_id' => 'integer',
             'status' => 'boolean',
         ];
-    }
 
     /*
     |--------------------------------------------------------------------------
